@@ -115,3 +115,20 @@ The app opens such links by itself (an App Link): Android checks
 signing key when the app is installed. That file is
 [`android/assetlinks.json`](../android/assetlinks.json), for the release key CI
 signs with; an APK signed with another key gets the page and its button.
+
+### Over adb, on a box without a touchscreen
+
+The same link can be sent to the settings screen over adb. `adb shell` hands
+its words to the device's shell, which splits the link at each `&`: quote the
+whole command for the device too, or only `h` reaches the app.
+
+```sh
+adb shell "am start -n org.openipc.camex/.SettingsActivity -a android.intent.action.VIEW \
+  -d 'camex://connect?h=vpn.example.org&p=5800&t=udp&k=<server public key>&s=<psk>&n=box-1'"
+```
+
+`%XX`-encode the psk and the key as in the link (`+` is `%2B`). `am` prints the
+link back, psk included, so keep its output out of logs. Then select **Save**
+with the remote (or `input keyevent`), give the VPN permission without the
+dialog (`appops`, [library](android-library.md#vpn-consent)), select **START**
+and, for a box that should connect after a reboot, **Start on boot**.
