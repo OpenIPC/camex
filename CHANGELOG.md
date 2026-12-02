@@ -6,6 +6,22 @@ The version lives in `CAMEX_VERSION` in `src/version.h`. From 3.0.2 on, binaries
 published only as the [`latest`](https://github.com/OpenIPC/camex/releases/tag/latest)
 release, rebuilt from every push to `master`; this file is the change history.
 
+## 6.4.0 — 2026-12-02
+
+- Android: open ports for TCP from the tunnel (#225). Since 4.1.0 (#187) a new connection from the
+  tunnel reached only the app's own web page, and a box with the camex app could not be reached
+  from another client over adb or ssh: `Connection refused`. The library's values get
+  `open_ports` (`Open ports (TCP from the tunnel)`): a new connection to a listed port passes
+  whoever listens there, as adbd and an ssh app are not the app's sockets. The web port keeps its
+  owner check, other ports are still refused, and an app that does not set the key opens none.
+  The camex app shows the field in its CAMEX section and starts with `5555, 2222` (adb over the
+  network; SimpleSSH and similar, since an app cannot listen below 1024); empty closes them all.
+  The settings link takes it as `o=` (`o=5555,2222`), and so does the link's page. Clients reach
+  each other only with `client_isolation` off on the server, the default.
+- Tests: the emulator test of the library checks an open port with another process listening; its
+  network step gives the short test network `weak_name = yes`, which a server refuses without
+  since 5.0.
+
 ## 6.3.0 — 2026-11-24
 
 - The Android app in brand's brass 1.5.1 fonts, as microsnander 1.55.1: headings, section bands and

@@ -87,7 +87,7 @@ public final class ConnectLink {
         Map<String, String> got = new LinkedHashMap<>();
         for (Map.Entry<String, String> f : raw.entrySet()) {
             String key = f.getKey();
-            if (key.length() != 1 || "hptkswenmar".indexOf(key.charAt(0)) < 0) continue;
+            if (key.length() != 1 || "hptkswenmaro".indexOf(key.charAt(0)) < 0) continue;
             String v = f.getValue();
             String why = v == null ? "not URL-encoded UTF-8" : reason(key, v);
             if (why == null) got.put(key, v);
@@ -110,6 +110,8 @@ public final class ConnectLink {
         if (got.containsKey("s")) values.put(Values.PSK, got.get("s"));
         if (got.containsKey("m")) values.put(Values.MTU, String.valueOf(Integer.parseInt(got.get("m"))));
         if (got.containsKey("a")) values.put(Values.KEEPALIVE, String.valueOf(Integer.parseInt(got.get("a"))));
+        // #225: as the field shows them, "5555, 2222"; an empty o= closes them all
+        if (got.containsKey("o")) values.put(Values.OPEN_PORTS, join(Values.openPorts(got.get("o"))));
         return new ConnectLink(values, errors, host,
                 port != null ? Integer.valueOf(Integer.parseInt(port)) : null);
     }
@@ -137,6 +139,9 @@ public final class ConnectLink {
                 return Values.range(v, 576, 9000) != null ? null : "576 to 9000";
             case "a":
                 return Values.range(v, 0, 3600) != null ? null : "0 to 3600";
+            case "o":
+                return Values.openPorts(v) != null ? null
+                    : "ports 1 to 65535 split by commas, at most " + Values.OPEN_PORTS_MAX;
             case "r":
                 return v.equals("0") || v.equals("1") ? null : "0 or 1";
             default:
@@ -148,6 +153,13 @@ public final class ConnectLink {
      * %XX as UTF-8; '+' stays '+' (it is a character of base64 keys), so a blank is %20.
      * Null when the escapes, the surrogates or the UTF-8 are malformed.
      */
+    /** Ports as the field shows them: "5555, 2222". */
+    private static String join(int[] ports) {
+        StringBuilder b = new StringBuilder();
+        for (int p : ports) b.append(b.length() == 0 ? "" : ", ").append(p);
+        return b.toString();
+    }
+
     static String decode(String s) {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         for (int i = 0; i < s.length(); ) {

@@ -47,6 +47,7 @@ import org.openipc.camex.tunnel.CamexTunnel.State;
 public final class CamexVpnService extends VpnService {
     static final String ACTION_START = "org.openipc.camex.tunnel.START";
     static final String EXTRA_ARGV = "argv";
+    static final String EXTRA_OPEN_PORTS = "open_ports";
     static final String EXTRA_TOKEN = "token";
     private static final String TAG = "camex";
     private static final String CHANNEL = "camex_tunnel";
@@ -57,7 +58,7 @@ public final class CamexVpnService extends VpnService {
 
     private static native boolean nativeAcquire();
 
-    private native int nativeRun(String[] argv);
+    private native int nativeRun(String[] argv, int[] openPorts);
 
     private static native void nativeRelease();
 
@@ -101,6 +102,7 @@ public final class CamexVpnService extends VpnService {
     // the tunnel is to stop
     private final Object lock = new Object();
     private String[] argv;
+    private int[] openPorts = new int[0];   // of the latest start (#225)
     private long generation;
     private boolean stopped = true;
     private boolean acquired;           // this instance holds the native run slot
@@ -185,6 +187,8 @@ public final class CamexVpnService extends VpnService {
         }
         synchronized (lock) {
             argv = a;
+            int[] open = intent.getIntArrayExtra(EXTRA_OPEN_PORTS);
+            openPorts = open != null ? open : new int[0];
             runToken = intent.getLongExtra(EXTRA_TOKEN, -1);
             generation++;
             stopped = false;
@@ -208,6 +212,7 @@ public final class CamexVpnService extends VpnService {
         try {
             while (true) {
                 String[] a;
+                int[] open;
                 long gen;
                 synchronized (lock) {
                     if (stopped) {
@@ -215,6 +220,7 @@ public final class CamexVpnService extends VpnService {
                         return;
                     }
                     a = argv;
+                    open = openPorts;
                     gen = generation;
                     runGeneration = gen;
                     upThisRun = false;
@@ -223,7 +229,7 @@ public final class CamexVpnService extends VpnService {
                 if (!acquire(gen)) continue;
                 int ret;
                 try {
-                    ret = nativeRun(a);
+                    ret = nativeRun(a, open);
                 } finally {
                     synchronized (lock) {
                         acquired = false;

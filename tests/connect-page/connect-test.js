@@ -93,6 +93,16 @@ check(d.getElementById('ok').hidden && /Network selector \(only with a network n
 d = open('#h=x&w=cams&e=a%20b');
 check(d.getElementById('ok').hidden && /malformed: Network selector/.test(d.getElementById('malformed').textContent),
       'a selector with a space: named as malformed');
+d = open('#h=x&k=' + KEY + '&s=y&o=5555%2C2222');
+check(!d.getElementById('ok').hidden && /Open ports \(Android\)5555,2222/.test(d.getElementById('fields').textContent) &&
+      /o=5555%2C2222/.test(d.getElementById('open').getAttribute('href')) &&
+      !/5555/.test(d.getElementById('cli-psk').textContent),
+      'open ports (o=, #225): ready, shown, passed on to the app, not in the desktop command');
+d = open('#h=x&k=' + KEY + '&s=y&o=');
+check(!d.getElementById('ok').hidden, 'an empty o= (all closed): ready');
+d = open('#h=x&k=' + KEY + '&s=y&o=5555%2C70000');
+check(d.getElementById('ok').hidden && /malformed: Open ports \(Android\)/.test(d.getElementById('malformed').textContent),
+      'an open port out of range: named as malformed');
 check(!/<script[^>]+src=|<link[^>]+href=|<img|fetch\(|XMLHttpRequest/.test(page),
       'the page loads nothing from anywhere');
 process.exit(fails ? 1 : 0);

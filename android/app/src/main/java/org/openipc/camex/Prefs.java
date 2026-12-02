@@ -51,6 +51,8 @@ final class Prefs {
         v.put(CamexTunnel.MTU, number(p, "mtu"));
         v.put(CamexTunnel.KEEPALIVE, number(p, "keepalive"));
         v.put(CamexTunnel.SERVER_TIMEOUT, number(p, "server_timeout"));
+        // #225: adb and an app's sshd open until the field is changed; empty saved: none
+        v.put(CamexTunnel.OPEN_PORTS, p.getString("open_ports", CamexTunnel.DEFAULT_OPEN_PORTS));
         return v;
     }
 
@@ -67,7 +69,8 @@ final class Prefs {
             .putString("server_pubkey", v.get(CamexTunnel.PUBKEY).trim())
             .putString("psk", v.get(CamexTunnel.PSK))
             .putString("network", text(v.get(CamexTunnel.NETWORK)))
-            .putString("network_selector", text(v.get(CamexTunnel.SELECTOR)).trim());
+            .putString("network_selector", text(v.get(CamexTunnel.SELECTOR)).trim())
+            .putString("open_ports", text(v.get(CamexTunnel.OPEN_PORTS)).trim());
         number(e, "mtu", v.get(CamexTunnel.MTU));
         number(e, "keepalive", v.get(CamexTunnel.KEEPALIVE));
         number(e, "server_timeout", v.get(CamexTunnel.SERVER_TIMEOUT));

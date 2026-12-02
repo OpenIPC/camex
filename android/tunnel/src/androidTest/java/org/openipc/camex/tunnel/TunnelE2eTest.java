@@ -56,6 +56,7 @@ public class TunnelE2eTest {
         v.put(CamexTunnel.PUBKEY, args.getString("pubkey"));
         v.put(CamexTunnel.PSK, args.getString("psk"));
         v.put(CamexTunnel.WEB_PORT, args.getString("web", ""));
+        v.put(CamexTunnel.OPEN_PORTS, args.getString("open", ""));
         v.put(CamexTunnel.NETWORK, args.getString("network", ""));
         return v;
     }

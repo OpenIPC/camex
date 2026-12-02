@@ -66,6 +66,11 @@ public final class Field {
         return new Field(key, label, Kind.TEXT, "", false, hint);
     }
 
+    /** An optional text field that starts with a value; the hint shows once it is emptied. */
+    static Field text(String key, String label, String initial, String hint) {
+        return new Field(key, label, Kind.TEXT, initial, false, hint);
+    }
+
     static Field hostPort(String key, String label, String initial) {
         return new Field(key, label, Kind.HOST_PORT, initial, true, "");
     }

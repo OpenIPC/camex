@@ -56,6 +56,12 @@ defaults shown in an empty field are the same in every app on camex.
   the key** under it shows it.
 - **MTU**, **Keepalive** and **Server timeout** — empty: the server's MTU, 10 and
   20 seconds.
+- **Open ports** (6.4.0, #225) — TCP ports that another client may connect to
+  through the tunnel, whoever listens on the device: `5555, 2222` at first, adb
+  over the network and an ssh app such as SimpleSSH (an app cannot listen below
+  1024); empty: none. Any other new connection from the tunnel is refused
+  ([library](android-library.md#connections-from-the-tunnel)). Clients reach each
+  other only with `client_isolation` off on the server, the default.
 
 ## VPN and routes
 
@@ -104,6 +110,7 @@ the device's owner. A per-device `psk=` in the device's `[client ID]` block
 | `n`   | client name (optional)                         | up to 31 bytes of UTF-8, no control characters                                                                                               |
 | `m`   | MTU (optional)                                 | 576–9000                                                                                                                                     |
 | `a`   | keepalive, s (optional)                        | 0–3600                                                                                                                                       |
+| `o`   | open ports (optional, 6.4.0)                   | TCP ports split by commas, 1–65535, at most 16; empty: none                                                                                  |
 | `r`   | route all traffic (ignored since 3.19.0, #172) | `1` or `0`                                                                                                                                   |
 
 When the link opens in a browser instead of the app, the page has a button
