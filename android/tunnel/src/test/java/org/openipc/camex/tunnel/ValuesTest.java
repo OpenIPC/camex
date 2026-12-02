@@ -41,7 +41,7 @@ public class ValuesTest {
     @Test
     public void fields() {
         assertEquals(Arrays.asList("server", "name", "transport", "network", "selector", "pubkey", "psk", "mtu", "keepalive",
-                        "server_timeout", "web_port"),
+                        "server_timeout", "web_port", "open_ports"),
                 Arrays.asList(Values.FIELDS.stream().map(f -> f.key).toArray()));
         Field t = Values.FIELDS.get(2);
         assertEquals(Field.Kind.CHOICE, t.kind);
@@ -136,8 +136,29 @@ public class ValuesTest {
         assertEquals("server_timeout", bad(Values.SERVER_TIMEOUT, "4"));
         assertEquals("web_port", bad(Values.WEB_PORT, "0"));
         assertEquals("web_port", bad(Values.WEB_PORT, "65536"));
+        assertEquals("open_ports", bad(Values.OPEN_PORTS, "5555;2222"));
+        assertEquals("open_ports", bad(Values.OPEN_PORTS, "0"));
+        assertEquals("open_ports", bad(Values.OPEN_PORTS, "5555, 65536"));
+        assertEquals("open_ports", bad(Values.OPEN_PORTS, "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17"));
+        assertNull(bad(Values.OPEN_PORTS, ""));
+        assertNull(bad(Values.OPEN_PORTS, " 5555,2222  8022 "));
         assertEquals("server", Values.check(new HashMap<>())[0]);
         assertEquals("server", Values.check(null)[0]);
+    }
+
+    @Test
+    public void openPorts() {
+        assertArrayEquals(new int[]{5555, 2222}, Values.openPorts(Values.DEFAULT_OPEN_PORTS));
+        assertArrayEquals(new int[]{5555, 2222, 8022}, Values.openPorts(" 5555,2222 ,, 8022 5555"));
+        assertArrayEquals(new int[0], Values.openPorts(""));
+        assertArrayEquals(new int[0], Values.openPorts(null));
+        assertNull(Values.openPorts("ssh"));
+        // empty at first: an app on the library opens nothing unless it sets the key (#225 review)
+        assertEquals("", Values.FIELDS.get(Values.FIELDS.size() - 1).initial);
+        // no camex option: the library's gate takes them, camex on Linux has none
+        Map<String, String> v = good();
+        v.put(Values.OPEN_PORTS, "5555");
+        assertFalse(String.join(" ", Values.argv(v)).contains("5555"));
     }
 
     @Test

@@ -61,6 +61,17 @@ public final class CamexTunnel {
      * reaches the app's name there instead of port 80. Needs a server 3.19.0 or later.
      */
     public static final String WEB_PORT = Values.WEB_PORT;
+    /**
+     * Ports open to new TCP connections from the tunnel whoever listens there, as adb (5555)
+     * or an app's ssh server (#225): numbers split by commas or blanks; empty: none. Other
+     * ports are refused, the web port only reaches the app's own socket (#187).
+     */
+    public static final String OPEN_PORTS = Values.OPEN_PORTS;
+    /**
+     * Open ports an app may start with: "5555, 2222" (adb, an app's sshd), as the camex app
+     * does. The field itself starts empty: an app that does not set the key opens none.
+     */
+    public static final String DEFAULT_OPEN_PORTS = Values.DEFAULT_OPEN_PORTS;
 
     public enum State {
         /** not started, or stopped by {@link #stop} */
@@ -258,6 +269,7 @@ public final class CamexTunnel {
         Intent i = new Intent(app, CamexVpnService.class)
                 .setAction(CamexVpnService.ACTION_START)
                 .putExtra(CamexVpnService.EXTRA_ARGV, Values.argv(values))
+                .putExtra(CamexVpnService.EXTRA_OPEN_PORTS, Values.openPorts(values.get(OPEN_PORTS)))
                 .putExtra(CamexVpnService.EXTRA_TOKEN, token);
         try {
             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i);

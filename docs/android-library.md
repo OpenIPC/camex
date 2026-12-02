@@ -105,17 +105,18 @@ CamexTunnel.stop();
 
 The values (`fields()`), with their labels on a settings screen:
 
-| Key              | Kind      | Value                                                                                                                                    |
-|------------------|-----------|------------------------------------------------------------------------------------------------------------------------------------------|
-| `server`         | host:port | the camex server: a host name or an IPv4 address and its port                                                                            |
-| `name`           | text      | `Client name`: the client ID on the server (`[client ID]`), 1 to 31 bytes; a new setting starts as `defaultName(context, app)`           |
-| `transport`      | choice    | `Proto`: `UDP` or `TCP`; a server on both (4.0.0+) takes either                                                                          |
-| `pubkey`         | text      | the server's public key, 44 characters (`camex --genkey`)                                                                                |
-| `psk`            | secret    | `Pre-shared key`: `hex:`, `base64:` or a passphrase, below 128 bytes; hidden (dots), with `Show the key` (`Field.SHOW_SECRET`) under it  |
-| `mtu`            | text      | `MTU (576–9000)`, optional; hint `empty: the server's`                                                                                   |
-| `keepalive`      | text      | `Keepalive, sec (0–3600)`, optional; hint `empty: 10`                                                                                    |
-| `server_timeout` | text      | `Server timeout, sec (5–3600)`: seconds without an answer before camex reconnects, optional; hint `empty: 20`                            |
-| `web_port`       | text      | `Web port for nginx (1–65535)`: the port of the app's web page, for nginx on the server (#174), optional; needs a server 3.19.0 or later |
+| Key              | Kind      | Value                                                                                                                                                                                                                                                                              |
+|------------------|-----------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `server`         | host:port | the camex server: a host name or an IPv4 address and its port                                                                                                                                                                                                                      |
+| `name`           | text      | `Client name`: the client ID on the server (`[client ID]`), 1 to 31 bytes; a new setting starts as `defaultName(context, app)`                                                                                                                                                     |
+| `transport`      | choice    | `Proto`: `UDP` or `TCP`; a server on both (4.0.0+) takes either                                                                                                                                                                                                                    |
+| `pubkey`         | text      | the server's public key, 44 characters (`camex --genkey`)                                                                                                                                                                                                                          |
+| `psk`            | secret    | `Pre-shared key`: `hex:`, `base64:` or a passphrase, below 128 bytes; hidden (dots), with `Show the key` (`Field.SHOW_SECRET`) under it                                                                                                                                            |
+| `mtu`            | text      | `MTU (576–9000)`, optional; hint `empty: the server's`                                                                                                                                                                                                                             |
+| `keepalive`      | text      | `Keepalive, sec (0–3600)`, optional; hint `empty: 10`                                                                                                                                                                                                                              |
+| `server_timeout` | text      | `Server timeout, sec (5–3600)`: seconds without an answer before camex reconnects, optional; hint `empty: 20`                                                                                                                                                                      |
+| `web_port`       | text      | `Web port for nginx (1–65535)`: the port of the app's web page, for nginx on the server (#174), optional; needs a server 3.19.0 or later                                                                                                                                           |
+| `open_ports`     | text      | `Open ports (TCP from the tunnel)`: ports that take new TCP connections from the tunnel whoever listens there (6.4.0, #225), split by commas or blanks, at most 16; empty at first (hint `empty: none`): an app opts in, as the camex app with `DEFAULT_OPEN_PORTS` (`5555, 2222`) |
 
 Nothing is stored or logged: the psk is passed to camex and wiped after the
 run, and a reason from `check()` names the field, never its value.
@@ -123,9 +124,10 @@ run, and a reason from `check()` names the field, never its value.
 ### Connections from the tunnel
 
 A new TCP connection from the tunnel (the server's nginx, another client) reaches
-only the app's own web page: its destination must be `web_port`, and the socket
-listening there must belong to the app's UID. Any other connection gets a TCP
-reset at once, so nginx answers 502 instead of waiting (#187). Android runs one
+the app's own web page and the open ports, nothing else. To `web_port` the socket
+listening there must belong to the app's UID; to a port of `open_ports` it passes
+whoever listens (6.4.0, #225). Any other connection gets a TCP reset at once, so
+nginx answers 502 instead of waiting (#187). Android runs one
 VPN at a time, and a connection through the tunnel goes to whichever app listens
 on the port: without the check, one app's tunnel would publish another app's
 page, or any other server on the device, under its name.
@@ -141,8 +143,20 @@ page, or any other server on the device, under its name.
   logged at most once a minute, with their count.
 - TCP in IP fragments, or with a broken header, is dropped without an RST: its
   SYN was never seen whole.
-- Without `web_port` every new TCP connection from the tunnel is refused. The
-  app's own connections out, their answers, UDP and ICMP are not affected.
+- Without `web_port` and `open_ports` every new TCP connection from the tunnel is
+  refused. The app's own connections out, their answers, UDP and ICMP are not
+  affected.
+- `open_ports` is for the device's own services: adb over the network (5555,
+  `adb tcpip`) and an ssh server of an app (2222 in SimpleSSH and similar; an app
+  cannot listen below 1024). The owner is not checked there: whatever listens on
+  an open port is reached, another app's server too. `web_port` keeps its owner
+  check even when it is listed. Without the key in the values (an app that does
+  not set it) no port is open, as before 6.4.0.
+- Another client reaches the device only when the server lets clients reach each
+  other: `client_isolation` off, the default ([server.md](server.md)). Then every
+  client of the network reaches its open ports: adb that takes connections
+  without a prompt gives a shell. A [named network](networks.md) keeps the
+  devices apart from the server's other clients.
 - Our apps put their web page on port 8085; one of them with its tunnel runs on
   a device at a time.
 

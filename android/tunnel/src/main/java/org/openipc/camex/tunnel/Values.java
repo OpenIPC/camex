@@ -30,6 +30,15 @@ final class Values {
     static final String KEEPALIVE = "keepalive";
     static final String SERVER_TIMEOUT = "server_timeout";
     static final String WEB_PORT = "web_port";
+    static final String OPEN_PORTS = "open_ports";
+
+    /**
+     * The open ports the camex app starts with (#225): adb over the network, an app's sshd. Not
+     * the field's initial value: another app on the library opens none until it says so.
+     */
+    static final String DEFAULT_OPEN_PORTS = "5555, 2222";
+    /** At most this many open ports. */
+    static final int OPEN_PORTS_MAX = 16;
 
     /** camex's default server port (install.sh, the README). */
     static final int DEFAULT_PORT = 5800;
@@ -49,7 +58,10 @@ final class Values {
             Field.text(MTU, "MTU (576\u20139000)", "empty: the server's"),
             Field.text(KEEPALIVE, "Keepalive, sec (0\u20133600)", "empty: 10"),
             Field.text(SERVER_TIMEOUT, "Server timeout, sec (5\u20133600)", "empty: 20"),
-            Field.text(WEB_PORT, "Web port for nginx (1\u201365535)", "empty: none")));
+            Field.text(WEB_PORT, "Web port for nginx (1\u201365535)", "empty: none"),
+            // #225: TCP from the tunnel to these ports passes, whoever listens there; empty
+            // at first (an app opts in, as the camex app with DEFAULT_OPEN_PORTS)
+            Field.text(OPEN_PORTS, "Open ports (TCP from the tunnel)", "empty: none")));
 
     /**
      * The client name a new setting starts with: the app's name and the last 4 characters of
@@ -139,6 +151,10 @@ final class Values {
         if (!web.isEmpty() && range(web, 1, 65535) == null) {
             return new String[]{WEB_PORT, "1 to 65535, or empty"};
         }
+        if (openPorts(get(v, OPEN_PORTS)) == null) {
+            return new String[]{OPEN_PORTS, "ports 1 to 65535 split by commas or blanks, at most "
+                    + OPEN_PORTS_MAX + ", or empty"};
+        }
         return null;
     }
 
@@ -191,6 +207,27 @@ final class Values {
             a.add(String.valueOf(Integer.parseInt(web)));
         }
         return a.toArray(new String[0]);
+    }
+
+    /**
+     * The open ports of a field (#225): numbers 1 to 65535 split by commas and blanks, each once,
+     * at most {@link #OPEN_PORTS_MAX}; empty gives none; null when the field is malformed.
+     */
+    static int[] openPorts(String s) {
+        String t = s == null ? "" : s.trim();
+        if (t.isEmpty()) return new int[0];
+        String[] parts = t.split("[,\\s]+");
+        if (parts.length > OPEN_PORTS_MAX) return null;
+        java.util.LinkedHashSet<Integer> ports = new java.util.LinkedHashSet<>();
+        for (String p : parts) {
+            Integer n = range(p, 1, 65535);
+            if (n == null) return null;
+            ports.add(n);
+        }
+        int[] out = new int[ports.size()];
+        int i = 0;
+        for (int p : ports) out[i++] = p;
+        return out;
     }
 
     /** "udp" or "tcp" for UDP / TCP in any case, null otherwise. */

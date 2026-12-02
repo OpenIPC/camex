@@ -80,9 +80,10 @@ int __wrap_socket(int domain, int type, int protocol)
     return fd;
 }
 
-/* The gate for new TCP connections from the tunnel (#187): only to the web
- * port, and only when CamexVpnService.ownsListener() finds this app's socket
- * listening there; other apps' servers on the device stay out of reach.
+/* The gate for new TCP connections from the tunnel (#187): to the web port
+ * only when CamexVpnService.ownsListener() finds this app's socket listening
+ * there, to an open port (#225) whoever listens; other apps' servers on the
+ * device stay out of reach.
  *
  * It runs on the packet thread: a refusal is kept for GATE_CACHE_MS for its
  * destination address and port, so a flood of SYNs to a port that is not the
@@ -146,12 +147,31 @@ static int jni_owns_listener(uint32_t dst, uint16_t dport, uint32_t src, uint16_
     return 0;
 }
 
+/* The open ports of this run (#225): a new connection to one of them passes whoever
+ * listens there (adbd, an app's sshd); set before camex starts, read on its thread */
+#define OPEN_PORTS_MAX 16
+static uint16_t open_ports[OPEN_PORTS_MAX];
+static int open_port_count;
+
+static int jni_open_port(uint16_t dport)
+{
+    int i;
+
+    for (i = 0; i < open_port_count; i++) {
+        if (open_ports[i] == dport) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int jni_tcp_gate(uint32_t dst, uint16_t dport, uint32_t src, uint16_t sport)
 {
     int web = current_config.web_port > 0 && dport == (uint16_t)current_config.web_port;
     long long now;
 
-    if (web && jni_owns_listener(dst, dport, src, sport)) {
+    /* The web port keeps its owner check (#187), even when it is listed as open */
+    if (web ? jni_owns_listener(dst, dport, src, sport) : jni_open_port(dport)) {
         return 1;
     }
     gate_refused++;
@@ -159,7 +179,7 @@ static int jni_tcp_gate(uint32_t dst, uint16_t dport, uint32_t src, uint16_t spo
     if (now - gate_logged_at >= GATE_LOG_S * 1000LL) {
         log_message(LOG_INFO, "TCP from the tunnel refused (%lu since the last note), "
                     "the last to port %u: %s", gate_refused, (unsigned)dport,
-                    web ? "not this app's listener, or none" : "not this app's web port");
+                    web ? "not this app's listener, or none" : "neither the web port nor an open one");
         gate_refused = 0;
         gate_logged_at = now;
     }
@@ -248,7 +268,7 @@ Java_org_openipc_camex_tunnel_CamexVpnService_nativeRelease(JNIEnv *env, jclass 
 /* Run camex until it exits; the caller holds the run slot. */
 JNIEXPORT jint JNICALL
 Java_org_openipc_camex_tunnel_CamexVpnService_nativeRun(JNIEnv *env, jobject thiz,
-                                                        jobjectArray jargv)
+                                                        jobjectArray jargv, jintArray jopen)
 {
     jsize argc;
     char **argv;
@@ -259,6 +279,20 @@ Java_org_openipc_camex_tunnel_CamexVpnService_nativeRun(JNIEnv *env, jobject thi
     g_thread = pthread_self();
     tun_set_provider(jni_tun_provider, NULL);
     gate_refused_kept = 0;
+    open_port_count = 0;
+    if (jopen != NULL) {
+        jsize n = (*env)->GetArrayLength(env, jopen);
+        jint *p = (*env)->GetIntArrayElements(env, jopen, NULL);
+
+        for (i = 0; p != NULL && i < n && open_port_count < OPEN_PORTS_MAX; i++) {
+            if (p[i] > 0 && p[i] <= 65535) {
+                open_ports[open_port_count++] = (uint16_t)p[i];
+            }
+        }
+        if (p != NULL) {
+            (*env)->ReleaseIntArrayElements(env, jopen, p, JNI_ABORT);
+        }
+    }
     tcpgate_set(jni_tcp_gate);
     unsetenv("CAMEX_TUN_FD");
 

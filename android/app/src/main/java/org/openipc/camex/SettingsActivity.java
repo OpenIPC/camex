@@ -305,7 +305,7 @@ public class SettingsActivity extends Activity {
         }
         for (String key : new String[]{CamexTunnel.NAME, CamexTunnel.TRANSPORT, CamexTunnel.NETWORK,
                 CamexTunnel.SELECTOR, CamexTunnel.PUBKEY, CamexTunnel.PSK, CamexTunnel.MTU,
-                CamexTunnel.KEEPALIVE}) {
+                CamexTunnel.KEEPALIVE, CamexTunnel.OPEN_PORTS}) {
             String value = c.values.get(key);
             if (value != null) take(key, value, changed);
         }
@@ -343,6 +343,7 @@ public class SettingsActivity extends Activity {
             case "n": key = CamexTunnel.NAME; break;
             case "m": key = CamexTunnel.MTU; break;
             case "a": key = CamexTunnel.KEEPALIVE; break;
+            case "o": key = CamexTunnel.OPEN_PORTS; break;
             default: return letter;
         }
         return fields.containsKey(key) ? fields.get(key).label : letter;

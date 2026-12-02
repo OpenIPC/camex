@@ -23,6 +23,7 @@
 #                 the peer through the tunnel, TCP in from the peer to the app's listening
 #                 socket 0.0.0.0:8080, its web port; its other socket 8081 refused, and so is
 #                 the web port of the restart, 8082, where the shell's nc listens (#187);
+#                 an open port, 8083, where the shell's nc listens, reached (#225);
 #                 new values while running (camex again in-process);
 #                 the server stopped (CONNECTING) and started (CONNECTED); stop() and the
 #                 VPN gone; start() after stop(); stop() right after start().
@@ -226,7 +227,24 @@ refused() {
         sh -c "timeout 3 nc -w 5 $1 $2 </dev/null >/dev/null 2>&1; echo rc=\$?" 2>/dev/null |
         grep -q '^rc=1$'
 }
-instrument run -e name app -e peer "$PEER_IP:9000" -e listen 8080 -e web 8080 -e probe 15 \
+# an open port (#225): another process's listener there is reached all the same; the shell's
+# nc, else the busybox pushed above (Android 5 and 6 have no nc -L)
+OPEN=8083
+$ADB shell 'nc -L -p 8083 echo shell-open' >/dev/null 2>&1 &
+listening_open() {
+    for _ in $(seq 1 10); do
+        $ADB shell 'cat /proc/net/tcp /proc/net/tcp6' 2>/dev/null | grep -q ':1F93 [0-9A-F:]* 0A' &&
+            return 0
+        sleep 1
+    done
+    return 1
+}
+if ! listening_open; then
+    $ADB shell '/data/local/tmp/ld-musl /data/local/tmp/busybox nc -lk -p 8083 -e /system/bin/id' \
+        >>"$OUT/busybox-nc.log" 2>&1 &
+    listening_open || true
+fi
+instrument run -e name app -e peer "$PEER_IP:9000" -e listen 8080 -e web 8080 -e probe 15 -e open $OPEN \
     ${FOREIGN:+-e foreign $FOREIGN} \
     -e routes "10.200.0.0/24,$SUBNET,192.0.2.0/24" > "$OUT/run.log" 2>&1 &
 RUN=$!
@@ -234,6 +252,7 @@ RUN=$!
 got=
 APP_IP=
 other=
+opened=
 foreign=
 for i in $(seq 1 120); do
     APP_IP=$($ADB logcat -d -s CAMEX_E2E 2>/dev/null | sed -n 's/.*listening \([0-9.]*\):8080.*/\1/p' | tail -1)
@@ -246,6 +265,8 @@ for i in $(seq 1 120); do
         done
         # the app's other socket, not its web port: refused by the tunnel (#187)
         refused "$APP_IP" 8081 && other=refused
+        opened=$(docker run --rm --net "container:$PEER" --pull never "$PEER_IMAGE" \
+            sh -c "timeout 5 nc -w 3 $APP_IP $OPEN </dev/null" 2>/dev/null | head -1)
         break
     fi
     kill -0 $RUN 2>/dev/null || break
@@ -282,6 +303,13 @@ echo "$L" | grep -q "outgoing OK" && ok "TCP to the peer $PEER_IP through the tu
     || bad "TCP from the peer to the app's listening socket"
 [ "$other" = refused ] && ok "TCP from the peer to the app's other port 8081 (not its web port): refused" \
     || bad "the app's other port 8081 was not refused"
+if $ADB shell 'cat /proc/net/tcp /proc/net/tcp6' 2>/dev/null | grep -q ':1F93 [0-9A-F:]* 0A'; then
+    [ -n "$opened" ] && ok "TCP to open port $OPEN where another process listens: reached (#225)" \
+        || bad "open port $OPEN was not reached ($opened)"
+else
+    # the case is the point of #225: no listener is a failure, not a skip (review of #226)
+    bad "no listener of another process on $OPEN (nc -L): open port not checked"
+fi
 if [ -n "$FOREIGN" ]; then
     [ "$foreign" = refused ] && ok "TCP to web port $FOREIGN where another process listens: refused" \
         || bad "web port $FOREIGN of another process was not refused ($foreign)"
@@ -298,8 +326,9 @@ echo "$L" | grep -q "start after stop OK" && ok "start() after stop(): CONNECTED
 echo "$L" | grep -q "quick stop OK" && ok "stop() right after start(): stays STOPPED" || bad "stop() right after start()"
 if passed "$(cat "$OUT/run.log")"; then ok "the run step passed"; else bad "the run step"; tail -30 "$OUT/run.log"; fi
 
-# camex 4.6: the server's address and a network's name alone (CPace, no key, no psk)
-printf '\n[network e2e-net]\npool = 10.77.0.0/24\n' >> "$OUT/w/camex.conf"
+# camex 4.6: the server's address and a network's name alone (CPace, no key, no psk); a short
+# name needs weak_name = yes since camex 5.0
+printf '\n[network e2e-net]\npool = 10.77.0.0/24\nweak_name = yes\n' >> "$OUT/w/camex.conf"
 for _ in $(seq 1 10); do
     grep -q "Network .*10.77.0.0/24" "$OUT/w/server.log" && break
     sleep 1
