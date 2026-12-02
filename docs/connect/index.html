@@ -100,9 +100,11 @@ var CAMEX = {
             case 'a': return n >= 0 && n <= 3600;
             case 'r': return v === '0' || v === '1';
             case 'o':
-                // empty closes them all; else up to 16 ports split by commas or blanks
-                if (!v.trim()) return true;
-                var ports = v.trim().split(/[,\s]+/);
+                // empty closes them all; else up to 16 ports split by commas or blanks, the
+                // blanks as Java's trim() and \s take them (ASCII only)
+                var t = v.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+                if (!t) return true;
+                var ports = t.split(/[,\t\n\v\f\r ]+/);
                 return ports.length <= 16 && ports.every(function (x) {
                     return /^[0-9]{1,5}$/.test(x) && +x >= 1 && +x <= 65535;
                 });

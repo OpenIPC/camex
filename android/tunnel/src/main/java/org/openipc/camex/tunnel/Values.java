@@ -32,7 +32,10 @@ final class Values {
     static final String WEB_PORT = "web_port";
     static final String OPEN_PORTS = "open_ports";
 
-    /** The open ports a new setting starts with (#225): adb over the network, an app's sshd. */
+    /**
+     * The open ports the camex app starts with (#225): adb over the network, an app's sshd. Not
+     * the field's initial value: another app on the library opens none until it says so.
+     */
     static final String DEFAULT_OPEN_PORTS = "5555, 2222";
     /** At most this many open ports. */
     static final int OPEN_PORTS_MAX = 16;
@@ -56,9 +59,9 @@ final class Values {
             Field.text(KEEPALIVE, "Keepalive, sec (0\u20133600)", "empty: 10"),
             Field.text(SERVER_TIMEOUT, "Server timeout, sec (5\u20133600)", "empty: 20"),
             Field.text(WEB_PORT, "Web port for nginx (1\u201365535)", "empty: none"),
-            // #225: TCP from the tunnel to these ports passes, whoever listens there
-            Field.text(OPEN_PORTS, "Open ports (TCP from the tunnel)", DEFAULT_OPEN_PORTS,
-                    "empty: none")));
+            // #225: TCP from the tunnel to these ports passes, whoever listens there; empty
+            // at first (an app opts in, as the camex app with DEFAULT_OPEN_PORTS)
+            Field.text(OPEN_PORTS, "Open ports (TCP from the tunnel)", "empty: none")));
 
     /**
      * The client name a new setting starts with: the app's name and the last 4 characters of

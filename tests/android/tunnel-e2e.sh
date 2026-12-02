@@ -227,9 +227,23 @@ refused() {
         sh -c "timeout 3 nc -w 5 $1 $2 </dev/null >/dev/null 2>&1; echo rc=\$?" 2>/dev/null |
         grep -q '^rc=1$'
 }
-# an open port (#225): another process's listener there is reached all the same
-$ADB shell 'nc -L -p 8083 echo shell-open' >/dev/null 2>&1 &
+# an open port (#225): another process's listener there is reached all the same; the shell's
+# nc, else the busybox pushed above (Android 5 and 6 have no nc -L)
 OPEN=8083
+$ADB shell 'nc -L -p 8083 echo shell-open' >/dev/null 2>&1 &
+listening_open() {
+    for _ in $(seq 1 10); do
+        $ADB shell 'cat /proc/net/tcp /proc/net/tcp6' 2>/dev/null | grep -q ':1F93 [0-9A-F:]* 0A' &&
+            return 0
+        sleep 1
+    done
+    return 1
+}
+if ! listening_open; then
+    $ADB shell '/data/local/tmp/ld-musl /data/local/tmp/busybox nc -lk -p 8083 -e /system/bin/id' \
+        >>"$OUT/busybox-nc.log" 2>&1 &
+    listening_open || true
+fi
 instrument run -e name app -e peer "$PEER_IP:9000" -e listen 8080 -e web 8080 -e probe 15 -e open $OPEN \
     ${FOREIGN:+-e foreign $FOREIGN} \
     -e routes "10.200.0.0/24,$SUBNET,192.0.2.0/24" > "$OUT/run.log" 2>&1 &
@@ -290,10 +304,11 @@ echo "$L" | grep -q "outgoing OK" && ok "TCP to the peer $PEER_IP through the tu
 [ "$other" = refused ] && ok "TCP from the peer to the app's other port 8081 (not its web port): refused" \
     || bad "the app's other port 8081 was not refused"
 if $ADB shell 'cat /proc/net/tcp /proc/net/tcp6' 2>/dev/null | grep -q ':1F93 [0-9A-F:]* 0A'; then
-    [ "$opened" = shell-open ] && ok "TCP to open port $OPEN where another process listens: reached (#225)" \
+    [ -n "$opened" ] && ok "TCP to open port $OPEN where another process listens: reached (#225)" \
         || bad "open port $OPEN was not reached ($opened)"
 else
-    echo "SKIP: no listener of another process on $OPEN (nc -L)"
+    # the case is the point of #225: no listener is a failure, not a skip (review of #226)
+    bad "no listener of another process on $OPEN (nc -L): open port not checked"
 fi
 if [ -n "$FOREIGN" ]; then
     [ "$foreign" = refused ] && ok "TCP to web port $FOREIGN where another process listens: refused" \

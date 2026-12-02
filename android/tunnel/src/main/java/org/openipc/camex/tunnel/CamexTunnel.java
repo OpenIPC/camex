@@ -67,7 +67,10 @@ public final class CamexTunnel {
      * ports are refused, the web port only reaches the app's own socket (#187).
      */
     public static final String OPEN_PORTS = Values.OPEN_PORTS;
-    /** The open ports a new setting starts with: "5555, 2222". */
+    /**
+     * Open ports an app may start with: "5555, 2222" (adb, an app's sshd), as the camex app
+     * does. The field itself starts empty: an app that does not set the key opens none.
+     */
     public static final String DEFAULT_OPEN_PORTS = Values.DEFAULT_OPEN_PORTS;
 
     public enum State {

@@ -153,7 +153,8 @@ public class ValuesTest {
         assertArrayEquals(new int[0], Values.openPorts(""));
         assertArrayEquals(new int[0], Values.openPorts(null));
         assertNull(Values.openPorts("ssh"));
-        assertEquals("5555, 2222", Values.FIELDS.get(Values.FIELDS.size() - 1).initial);
+        // empty at first: an app on the library opens nothing unless it sets the key (#225 review)
+        assertEquals("", Values.FIELDS.get(Values.FIELDS.size() - 1).initial);
         // no camex option: the library's gate takes them, camex on Linux has none
         Map<String, String> v = good();
         v.put(Values.OPEN_PORTS, "5555");

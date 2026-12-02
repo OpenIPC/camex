@@ -66,6 +66,8 @@ public class ConnectLinkTest {
         ConnectLink bad = ConnectLink.parse("camex://connect?h=10.0.0.1&o=5555,99999");
         assertTrue(bad.errors.containsKey("o"));
         assertNull(bad.values.get(CamexTunnel.OPEN_PORTS));
+        // U+00A0 is no blank to the app (nor to the link's page)
+        assertTrue(ConnectLink.parse("camex://connect?h=10.0.0.1&o=5555%C2%A02222").errors.containsKey("o"));
     }
 
     @Test

@@ -13,7 +13,8 @@ release, rebuilt from every push to `master`; this file is the change history.
   from another client over adb or ssh: `Connection refused`. The library's values get
   `open_ports` (`Open ports (TCP from the tunnel)`): a new connection to a listed port passes
   whoever listens there, as adbd and an ssh app are not the app's sockets. The web port keeps its
-  owner check, other ports are still refused, and an app that does not set the key opens none.
+  owner check, other ports are still refused. The field starts empty: an app that does not set
+  the key opens none (the library's `DEFAULT_OPEN_PORTS` is there for an app that opts in).
   The camex app shows the field in its CAMEX section and starts with `5555, 2222` (adb over the
   network; SimpleSSH and similar, since an app cannot listen below 1024); empty closes them all.
   The settings link takes it as `o=` (`o=5555,2222`), and so does the link's page. Clients reach

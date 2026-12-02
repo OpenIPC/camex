@@ -100,6 +100,9 @@ check(!d.getElementById('ok').hidden && /Open ports \(Android\)5555,2222/.test(d
       'open ports (o=, #225): ready, shown, passed on to the app, not in the desktop command');
 d = open('#h=x&k=' + KEY + '&s=y&o=');
 check(!d.getElementById('ok').hidden, 'an empty o= (all closed): ready');
+d = open('#h=x&k=' + KEY + '&s=y&o=5555%C2%A02222');
+check(d.getElementById('ok').hidden && /malformed: Open ports/.test(d.getElementById('malformed').textContent),
+      'open ports split by U+00A0: malformed, as the app refuses them');
 d = open('#h=x&k=' + KEY + '&s=y&o=5555%2C70000');
 check(d.getElementById('ok').hidden && /malformed: Open ports \(Android\)/.test(d.getElementById('malformed').textContent),
       'an open port out of range: named as malformed');

@@ -116,6 +116,13 @@ public final class ConnectLink {
                 port != null ? Integer.valueOf(Integer.parseInt(port)) : null);
     }
 
+    /** Ports as the field shows them: "5555, 2222". */
+    private static String join(int[] ports) {
+        StringBuilder b = new StringBuilder();
+        for (int p : ports) b.append(b.length() == 0 ? "" : ", ").append(p);
+        return b.toString();
+    }
+
     // Null when the link's field is fine, otherwise why not
     private static String reason(String key, String v) {
         switch (key) {
@@ -153,13 +160,6 @@ public final class ConnectLink {
      * %XX as UTF-8; '+' stays '+' (it is a character of base64 keys), so a blank is %20.
      * Null when the escapes, the surrogates or the UTF-8 are malformed.
      */
-    /** Ports as the field shows them: "5555, 2222". */
-    private static String join(int[] ports) {
-        StringBuilder b = new StringBuilder();
-        for (int p : ports) b.append(b.length() == 0 ? "" : ", ").append(p);
-        return b.toString();
-    }
-
     static String decode(String s) {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         for (int i = 0; i < s.length(); ) {
