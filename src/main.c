@@ -168,16 +168,29 @@ static int hash_password(void)
         quiet.c_lflag &= (tcflag_t)~ECHO;
         (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &quiet);
     }
+#else
+    /* A console: no echo; a pipe (GetConsoleMode fails) is read as is */
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD old = 0;
+    int tty = in != INVALID_HANDLE_VALUE && GetConsoleMode(in, &old);
+
+    if (tty) {
+        fputs("Password for the start page: ", stderr);
+        fflush(stderr);
+        (void)SetConsoleMode(in, old & ~(DWORD)ENABLE_ECHO_INPUT);
+    }
 #endif
     if (fgets(pass, sizeof(pass), stdin) == NULL) {
         pass[0] = '\0';
     }
-#ifndef _WIN32
     if (tty) {
+#ifndef _WIN32
         (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &old);
+#else
+        (void)SetConsoleMode(in, old);
+#endif
         fputc('\n', stderr);
     }
-#endif
     n = strcspn(pass, "\r\n");
     pass[n] = '\0';
     if (n == 0U || key_password_hash(pass, hash, sizeof(hash)) != 0) {
@@ -834,11 +847,13 @@ void print_usage(const char *progname)
            "                          (default: %s; none = not kept)\n",
            CAMEX_KNOWN_SERVERS_PATH);
 #ifdef CAMEX_L2
+#ifdef __linux__
     printf("      --bridge <iface>    A TAP network: bridge it to this LAN"
            " interface (no bridge\n"
            "                          device; the host keeps its settings)\n");
     printf("      --bridge-mode <m>   auto (nat on Wi-Fi, else full), full or"
            " nat\n");
+#endif
 #endif
     printf("  -n, --name <id>         Client ID (auto mode; optional in manual mode)\n");
     printf("      --web-port <port>   Auto client: the port of its web UI, for nginx\n"
@@ -849,8 +864,16 @@ void print_usage(const char *progname)
     printf("  -p, --port <port>       Tunnel server port\n");
     printf("  -c, --route-cidr <cidr>  Route to install through the"
            " tunnel (repeatable)\n");
+#ifdef _WIN32
+    printf("  -T, --tun-dev <name>   A TAP network: the TAP-Windows adapter"
+           " (tap-windows6)\n"
+           "                         by its name in Network Connections"
+           " (default: the\n"
+           "                         first free one)\n\n");
+#else
     printf("  -T, --tun-dev <path>   TUN device path"
            " (default: auto-detect)\n\n");
+#endif
 
 #ifndef CAMEX_NO_SERVER
     printf("Server options:\n");

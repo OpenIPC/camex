@@ -424,7 +424,9 @@ In `[server]` of the server's file; a reload (`kill -HUP`) applies them.
 GET and HEAD only, a request head of up to 8 KB, one request per connection;
 nothing there changes the server. A camex built without the server or with
 `CAMEX_WEB=0` ([build.md](build.md#profiles-and-flags)) has none of it: it
-says so in the log and ignores `web_listen=`. Not on Windows.
+says so in the log and ignores `web_listen=`. On Windows the page has its own
+server only: there are no control sockets to ask the others, as if
+`web_scope = self`.
 
 ## Checks
 

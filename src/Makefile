@@ -30,10 +30,13 @@ else
   DARWIN_CFLAGS = -D_DARWIN_C_SOURCE=1
 endif
 # Windows (MinGW): use gnu99 to avoid __STRICT_ANSI__ issues with
-# Windows SDK types (NET_LUID, GetAdaptersInfo, etc.).
+# Windows SDK types (NET_LUID, GetAdaptersInfo, etc.). A Winsock fd_set
+# holds FD_SETSIZE sockets (64 unless defined): 128 leaves room for the
+# start page's next to the TCP clients
 ifneq ($(findstring mingw,$(CC)),)
   STD = gnu99
-  WIN32_CFLAGS = -D_WIN32_WINNT=0x0601 -DNTDDI_VERSION=0x06010000 -D__USE_MINGW_ANSI_STDIO
+  WIN32_CFLAGS = -D_WIN32_WINNT=0x0601 -DNTDDI_VERSION=0x06010000 -D__USE_MINGW_ANSI_STDIO \
+                 -DFD_SETSIZE=128
 else
   WIN32_CFLAGS =
 endif
@@ -47,7 +50,7 @@ else
 endif
 
 SRCS = main.c camex.c netw.c pake.c monocypher.c util.c log.c crypto.c noise.c keys.c session.c tun.c offload.c packet.c net.c proto.c config.c client.c slotidx.c control.c nginxmap.c tcpgate.c
-SRCS += wintun.c
+SRCS += wintun.c tapwin.c
 
 # Build profiles (#204), docs/build.md: a set of the flags below; a flag
 # given on its own wins over its profile (PROFILE=client CAMEX_MESH=0)
@@ -65,16 +68,16 @@ else ifeq ($(PROFILE),client)
 else
   $(error PROFILE must be full (or server) or client, not "$(PROFILE)")
 endif
-# TAP and --bridge are Linux only: a profile leaves L2 out on Windows and
-# macOS (CAMEX_L2=1 still builds it there)
-ifneq ($(findstring mingw,$(CC))$(filter Darwin,$(shell uname -s 2>/dev/null)),)
+# TAP networks: Linux, and Windows with a TAP driver (tap-windows6) the
+# user installs; --bridge is Linux only. A profile leaves L2 out on macOS
+# (CAMEX_L2=1 still builds it there). Windows has the start page too, for
+# its own server only: no control sockets to ask the others
+ifneq ($(findstring mingw,$(CC)),)
+  PROFILE_L2 = 1
+else ifneq ($(filter Darwin,$(shell uname -s 2>/dev/null)),)
   PROFILE_L2 = 0
 else
   PROFILE_L2 = 1
-endif
-# The start page needs the control sockets, which Windows has not (#203)
-ifneq ($(findstring mingw,$(CC)),)
-  PROFILE_WEB = 0
 endif
 PROFILE_MESH = 1
 

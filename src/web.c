@@ -7,13 +7,14 @@
  * only, in the server's own select() loop: no threads, no blocking. The
  * other servers on this host are asked through their control sockets in
  * the background, every WEB_PEER_EVERY seconds; a slow one only makes its
- * part of the page older.
+ * part of the page older. Windows has no control sockets: its page has
+ * this server only.
  *
  */
 
 #include "web.h"
 
-#if !defined(CAMEX_NO_WEB) && !defined(_WIN32)
+#if !defined(CAMEX_NO_WEB)
 
 #include "camex.h"
 #include "config.h"
@@ -21,31 +22,36 @@
 #include "keys.h"
 #include "log.h"
 #include "monocypher.h"
+#include "net.h"
 #include "nginxmap.h"
 #include "server.h"
 #include "util.h"
 #include "webfonts.h"
 
-#include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <time.h>
 #include <unistd.h>
+#endif
 
 /* macOS has no MSG_NOSIGNAL: SO_NOSIGPIPE on each socket instead */
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
 
-#define WEB_CONNS        16
 #define WEB_HEAD_MAX     8192U   /* a request's head; more: 431 */
 #define WEB_TIMEOUT      10      /* seconds for a whole request */
 #define WEB_HEAD_TIMEOUT 3       /* seconds for its head to come */
@@ -74,10 +80,12 @@ typedef struct {
 
 /* What the other servers answered: one command each */
 enum { PEER_WEB, PEER_INDEX, PEER_JSON, PEER_DPORT, PEER_CMDS };
+#ifndef _WIN32
 static const char *const peer_cmd[PEER_CMDS] = {
     "CLIENTS WEB\n", "CLIENTS INDEX VIA\n", "STATUS JSON\n",
     "DEVICE PORT\n"
 };
+#endif
 
 typedef struct {
     char path[108];
@@ -117,10 +125,32 @@ static time_t web_pw_second = 0;
 static unsigned int web_pw_count = 0;
 static web_fail_t web_fails[WEB_FAIL_SLOTS];
 
+#ifdef _WIN32
+/* A socket is a handle, not a descriptor: closesocket(), and select()
+ * takes any (the fd_set has room for WEB_SOCKETS, camex.c) */
+#define sock_close(fd)      closesocket((SOCKET)(fd))
+#define SOCK_SELECTABLE(fd) 1
+#else
+#define sock_close(fd)      close(fd)
+/* select() watches only descriptors below FD_SETSIZE */
+#define SOCK_SELECTABLE(fd) ((fd) < FD_SETSIZE)
+#endif
+
+/* Why the last socket call failed, for a log line */
+static const char *sock_error(void)
+{
+#ifdef _WIN32
+    static char text[32];
+
+    snprintf(text, sizeof(text), "Winsock error %d", WSAGetLastError());
+    return text;
+#else
+    return strerror(errno);
+#endif
+}
+
 static int set_nonblock(int fd)
 {
-    int flags = fcntl(fd, F_GETFL, 0);
-
 #ifdef SO_NOSIGPIPE
     {
         int one = 1;
@@ -128,7 +158,7 @@ static int set_nonblock(int fd)
         (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
     }
 #endif
-    return flags < 0 ? -1 : fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    return set_fd_nonblocking(fd);
 }
 
 static int is_loopback(uint32_t ip)
@@ -139,7 +169,7 @@ static int is_loopback(uint32_t ip)
 static void conn_close(web_conn_t *c)
 {
     if (c->fd >= 0) {
-        close(c->fd);
+        sock_close(c->fd);
     }
     free(c->out);
     c->fd = -1;
@@ -167,6 +197,8 @@ static void conns_init(void)
 }
 
 /* ---------------------------------------------------------------- peers */
+
+#ifndef _WIN32
 
 static void peer_stop(web_peer_t *p)
 {
@@ -356,6 +388,31 @@ static void peer_read(web_peer_t *p)
     p->len += (size_t)n;
     p->buf[p->len] = '\0';
 }
+
+#else  /* _WIN32 */
+
+/* No control sockets on Windows: no others to ask, web_npeers stays 0 */
+static void peer_stop(web_peer_t *p)
+{
+    (void)p;
+}
+
+static void peers_clear(void)
+{
+    web_npeers = 0;
+}
+
+static void peers_round(time_t now)
+{
+    web_peer_round = now;
+}
+
+static void peer_read(web_peer_t *p)
+{
+    (void)p;
+}
+
+#endif /* _WIN32 */
 
 /* ------------------------------------------------------------- the data */
 
@@ -930,17 +987,25 @@ static int web_listen_on(const char *spec)
     if (inet_pton(AF_INET, ip, &sa.sin_addr) != 1) {
         return -1;
     }
-    fd = socket(AF_INET, SOCK_STREAM, 0);
+    fd = (int)socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
-        log_message(LOG_ERR, "Start page: socket: %s", strerror(errno));
+        log_message(LOG_ERR, "Start page: socket: %s", sock_error());
         return -1;
     }
+#ifdef _WIN32
+    /* Windows' SO_REUSEADDR lets another program bind the same port and
+     * take the page's connections: this one keeps it its own */
+    (void)setsockopt((SOCKET)fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+                     (const char *)&one, sizeof(one));
+#else
     (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    if (fd >= FD_SETSIZE || bind(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0 ||
+#endif
+    if (!SOCK_SELECTABLE(fd) ||
+        bind(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0 ||
         listen(fd, WEB_CONNS) != 0 || set_nonblock(fd) != 0) {
         log_message(LOG_ERR, "Start page: cannot listen on %s: %s (web_listen= "
-                    "in [server])", spec, strerror(errno));
-        close(fd);
+                    "in [server])", spec, sock_error());
+        sock_close(fd);
         return -1;
     }
     return fd;
@@ -956,7 +1021,7 @@ void web_close(void)
     }
     peers_clear();
     if (web_fd >= 0) {
-        close(web_fd);
+        sock_close(web_fd);
     }
     web_fd = -1;
     web_spec[0] = '\0';
@@ -1102,7 +1167,7 @@ void web_handle(const fd_set *readset, const fd_set *writeset)
         for (;;) {
             struct sockaddr_in from;
             socklen_t fl = sizeof(from);
-            int fd = accept(web_fd, (struct sockaddr *)&from, &fl);
+            int fd = (int)accept(web_fd, (struct sockaddr *)&from, &fl);
             web_conn_t *c = NULL;
 
             if (fd < 0) {
@@ -1114,9 +1179,9 @@ void web_handle(const fd_set *readset, const fd_set *writeset)
                     break;
                 }
             }
-            if (fd >= FD_SETSIZE || set_nonblock(fd) != 0 ||
+            if (!SOCK_SELECTABLE(fd) || set_nonblock(fd) != 0 ||
                 from.sin_family != AF_INET) {
-                close(fd);   /* before it could push another one out (#211) */
+                sock_close(fd);   /* before it could push another one out (#211) */
                 continue;
             }
             /* All taken: the oldest one still sending its head makes room,
@@ -1147,7 +1212,7 @@ void web_handle(const fd_set *readset, const fd_set *writeset)
                 }
             }
             if (c == NULL) {
-                close(fd);
+                sock_close(fd);
                 continue;
             }
             c->fd = fd;
@@ -1165,11 +1230,10 @@ void web_handle(const fd_set *readset, const fd_set *writeset)
         }
         if (c->out == NULL && FD_ISSET(c->fd, readset)) {
             ssize_t n = recv(c->fd, c->in + c->in_len,
-                             WEB_HEAD_MAX - c->in_len, 0);
+                             (int)(WEB_HEAD_MAX - c->in_len), 0);
 
             if (n <= 0) {
-                if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK ||
-                              errno == EINTR)) {
+                if (n < 0 && net_sock_err_is_again()) {
                     continue;
                 }
                 conn_close(c);
@@ -1185,10 +1249,10 @@ void web_handle(const fd_set *readset, const fd_set *writeset)
             }
         } else if (c->out != NULL && FD_ISSET(c->fd, writeset)) {
             ssize_t n = send(c->fd, c->out + c->out_off,
-                             c->out_len - c->out_off, MSG_NOSIGNAL);
+                             (int)(c->out_len - c->out_off), MSG_NOSIGNAL);
 
             if (n < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+                if (net_sock_err_is_again()) {
                     continue;
                 }
                 conn_close(c);
@@ -1202,4 +1266,4 @@ void web_handle(const fd_set *readset, const fd_set *writeset)
     }
 }
 
-#endif /* !CAMEX_NO_WEB && !_WIN32 */
+#endif /* !CAMEX_NO_WEB */
