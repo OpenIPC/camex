@@ -419,9 +419,20 @@ client also gets its address from the pool as in a TUN network.
   (up to 8), each in its own packet. A full 1514-byte frame never needs an IP
   fragment on the way, which NATs and mobile networks often drop; the largest
   datagram is about 1340 bytes.
-- TAP clients run on Linux only, with `/dev/net/tun`, or with `camex.ko`
-  loaded with `mode=tap` ([kernel-module.md](kernel-module.md)). Android
-  (`VpnService`), macOS and Windows have no TAP devices.
+- TAP clients run on Linux, with `/dev/net/tun`, or with `camex.ko`
+  loaded with `mode=tap` ([kernel-module.md](kernel-module.md)), and on
+  Windows with a TAP-Windows adapter (below). Android (`VpnService`) and
+  macOS have no TAP devices. A server on any of them switches TAP networks.
+
+On Windows a TAP client takes an adapter of tap-windows6, OpenVPN's TAP
+driver (component `tap0901`), which you install; camex does not create or
+remove adapters. `--tun-dev "<name>"` names one as it is in Network
+Connections; without it camex takes the first one no other program has
+open. The adapter gets the MAC the server derived: camex writes it as the
+adapter's MAC Address property and restarts the adapter once, so it runs
+as Administrator (or set that property by hand). Its address and MTU are
+set with `netsh`, its link is up while camex runs. `--bridge` is Linux
+only.
 
 `addresses = none` gives the clients no addresses: the TAP interface comes up
 without one, and the server is only the switch, with no gateway. Use it for a

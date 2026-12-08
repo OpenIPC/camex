@@ -6,6 +6,23 @@ The version lives in `CAMEX_VERSION` in `src/version.h`. From 3.0.2 on, binaries
 published only as the [`latest`](https://github.com/OpenIPC/camex/releases/tag/latest)
 release, rebuilt from every push to `master`; this file is the change history.
 
+## 6.5.0 — 2026-12-08
+
+- Windows builds are full now: `camex --version` says `client, server, web, l2, mesh`, as on
+  Linux. The profile left the start page and L2 out on Windows before.
+- The start page on Windows (`web_listen=`, `/status.json`, `/resolve`, `--hash-password` with no
+  echo on a console). It has its own server only: Windows has no control sockets to ask the other
+  servers on the host, as if `web_scope = self`. Its listener takes the port for itself
+  (`SO_EXCLUSIVEADDRUSE`). A Winsock `fd_set` holds 128 sockets in the Windows build (was 64), and
+  the page's 17 come off the TCP clients' share: at most 109 TCP clients there (was 62).
+- TAP networks on Windows. A server switches them as on Linux. A client takes a TAP-Windows adapter
+  (tap-windows6, OpenVPN's driver, `tap0901`) that the user installs: the one `--tun-dev` names
+  (its name in Network Connections), else the first free one. camex gives it the MAC the server
+  derived (its MAC Address property, the adapter restarted once), its address and MTU with
+  `netsh`, and its link up while it runs; its frames go through a reader thread to a loopback
+  socket connected to itself, so nothing else on the host can put frames into it. `--bridge` is
+  still Linux only, and `--help` on Windows no longer lists it.
+
 ## 6.4.0 — 2026-12-02
 
 - Android: open ports for TCP from the tunnel (#225). Since 4.1.0 (#187) a new connection from the
