@@ -13,7 +13,8 @@
  *                     (empty: no such device); from 127.0.0.1 only
  *
  * Read only: nothing here changes the server. Without CAMEX_WEB (a
- * client-only build, #204) the functions do nothing.
+ * client-only build, #204) the functions do nothing. On Windows the page
+ * has this server only: no control sockets there to ask the others.
  *
  */
 
@@ -26,9 +27,18 @@
 #define CAMEX_NO_WEB
 #endif
 
-#if !defined(CAMEX_NO_WEB) && !defined(_WIN32)
+#if !defined(CAMEX_NO_WEB)
 
+#ifdef _WIN32
+#include <winsock2.h>
+#else
 #include <sys/select.h>
+#endif
+
+/* Connections served at once; the listener and these are the sockets the
+ * page can put in the loop's fd_set (Windows counts them, camex.c) */
+#define WEB_CONNS   16
+#define WEB_SOCKETS (1 + WEB_CONNS)
 
 /* web_listen=, web_password=, web_scope= of server_db.globals in effect:
  * opens, moves or closes the listener; 0, or -1 when it cannot run (a
@@ -42,6 +52,8 @@ int web_fdset(fd_set *readset, fd_set *writeset, int maxfd);
 void web_handle(const fd_set *readset, const fd_set *writeset);
 
 #else
+
+#define WEB_SOCKETS 0
 
 static inline int web_apply(void)
 {
