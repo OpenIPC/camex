@@ -46,7 +46,7 @@ NEON_TEST_FLAGS := $(if $(ARM32),-DCAMEX_CHACHA_NEON -march=armv7-a -mfpu=neon $
 test_offload: test_offload.c $(SRC)/offload.c $(HEADERS)
 	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
 
-test_chacha_neon: test_chacha_neon.c $(SRC)/chacha_neon.c $(SRC)/monocypher.c $(HEADERS)
+test_chacha_neon: test_chacha_neon.c $(SRC)/chacha_neon.c $(SRC)/chacha_neon_ok.c $(SRC)/monocypher.c $(HEADERS)
 	$(CC) $(CFLAGS) $(NEON_TEST_FLAGS) -o $@ $(filter %.c,$^)
 
 test_proto: test_proto.c $(SRC)/proto.c $(SRC)/netw.c $(SRC)/pake.c $(SRC)/config.c $(SRC)/nginxmap.c $(SRC)/slotidx.c $(SRC)/util.c $(SRC)/log.c \

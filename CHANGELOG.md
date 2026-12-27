@@ -6,6 +6,19 @@ The version lives in `CAMEX_VERSION` in `src/version.h`. From 3.0.2 on, binaries
 published only as the [`latest`](https://github.com/OpenIPC/camex/releases/tag/latest)
 release, rebuilt from every push to `master`; this file is the change history.
 
+## 6.4.1 — 2026-12-27
+
+- 32-bit ARM: the binaries ran on ARMv7 only (#228). Since 4.5.0 the check for NEON
+  (`camex_chacha_neon_ok()`) was in `chacha_neon.c`, built with `-march=armv7-a -mfpu=neon`, and
+  the compiler put an ARMv7 instruction (`ubfx`) into it: on ARMv5 and ARMv6 cameras (Fullhan
+  fh8852v200 and fh8626v100, hi3516cv100) camex died with `Illegal instruction` as soon as it
+  sealed its first packet, before the handshake. The check is now in `chacha_neon_ok.c`, built
+  with the target's plain flags; only the NEON code keeps the ARMv7 flags and runs after it says
+  yes. One `camex-arm` and `camex-arm-client` serve ARMv5 to ARMv7 again; checked on a
+  fh8626v100 (ARMv6) over UDP and TCP.
+- CI: the arm build runs `camex --bench-crypto` of both binaries under QEMU as an ARMv5 (arm926)
+  and an ARMv6 (arm1176) CPU, which must not take NEON, and on the default CPU, which must.
+
 ## 6.4.0 — 2026-12-02
 
 - Android: open ports for TCP from the tunnel (#225). Since 4.1.0 (#187) a new connection from the

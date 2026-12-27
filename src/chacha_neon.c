@@ -10,13 +10,14 @@
  *
  * This file is built with -mfpu=neon for armv7-a, and run only when the
  * kernel says the CPU has NEON (AT_HWCAP), so one binary still runs on
- * ARMv5 and ARMv6 cameras.
+ * ARMv5 and ARMv6 cameras. The check itself is in chacha_neon_ok.c, built
+ * with the plain flags: here the compiler may use ARMv7 instructions
+ * anywhere (#228).
  *
  */
 
 #include "chacha_neon.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
@@ -287,33 +288,6 @@ size_t camex_poly1305_neon(uint32_t h[5], const uint32_t r[4],
     return blocks;
 }
 
-/* AT_HWCAP & HWCAP_NEON from the kernel's auxiliary vector: no libc
- * function needed (old uClibc has no getauxval) */
-#define AUX_AT_HWCAP 16UL
-#define AUX_HWCAP_NEON (1UL << 12)
-
-int camex_chacha_neon_ok(void)
-{
-    static int state = -1;
-
-    if (state < 0) {
-        FILE *fp = fopen("/proc/self/auxv", "rb");
-        unsigned long pair[2];
-
-        state = 0;
-        if (fp != NULL) {
-            while (fread(pair, sizeof(pair), 1U, fp) == 1U && pair[0] != 0UL) {
-                if (pair[0] == AUX_AT_HWCAP) {
-                    state = (pair[1] & AUX_HWCAP_NEON) != 0UL;
-                    break;
-                }
-            }
-            fclose(fp);
-        }
-    }
-    return state;
-}
-
 #else   /* built without NEON: never used */
 
 size_t camex_chacha20_neon(uint8_t *out, const uint8_t *in, size_t blocks,
@@ -334,10 +308,5 @@ size_t camex_poly1305_neon(uint32_t h[5], const uint32_t r[4],
     (void)in;
     (void)blocks;
     return 0U;
-}
-
-int camex_chacha_neon_ok(void)
-{
-    return 0;
 }
 #endif

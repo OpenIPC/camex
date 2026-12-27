@@ -89,7 +89,9 @@ time and Poly1305 two blocks at a time with NEON (Cortex-A7, A9 and the like);
 on a hi3516ev300 (Cortex-A7) that seals 175 Mbit/s of 1400-byte packets instead
 of 142 with ChaCha20 alone with NEON. It is used only when the kernel
 says the CPU has NEON (`AT_HWCAP`), so one `camex-arm` still runs on ARMv5 and
-ARMv6 cameras. `CAMEX_NEON=0` leaves it out. `camex --bench-crypto` prints how
+ARMv6 cameras. Only `chacha_neon.c` is built with `-march=armv7-a -mfpu=neon`;
+the check is in `chacha_neon_ok.c` with the plain flags, as it runs on every CPU
+(#228). `CAMEX_NEON=0` leaves both out. `camex --bench-crypto` prints how
 fast the CPU seals 1400-byte tunnel packets, and whether NEON is used.
 
 ## Kernel module (optional)
