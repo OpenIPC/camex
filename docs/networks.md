@@ -430,7 +430,9 @@ remove adapters. `--tun-dev "<name>"` names one as it is in Network
 Connections; without it camex takes the first one no other program has
 open. The adapter gets the MAC the server derived: camex writes it as the
 adapter's MAC Address property and restarts the adapter once, so it runs
-as Administrator (or set that property by hand). Its address and MTU are
+as Administrator (or set that property by hand). The adapter keeps that MAC
+after camex exits; it is the same on the next start, so there is no restart
+then. Its address and MTU are
 set with `netsh`, its link is up while camex runs. `--bridge` is Linux
 only.
 

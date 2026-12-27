@@ -21,7 +21,8 @@ release, rebuilt from every push to `master`; this file is the change history.
   derived (its MAC Address property, the adapter restarted once), its address and MTU with
   `netsh`, and its link up while it runs; its frames go through a reader thread to a loopback
   socket connected to itself, so nothing else on the host can put frames into it. `--bridge` is
-  still Linux only, and `--help` on Windows no longer lists it.
+  still Linux only, and `--help` on Windows no longer lists it. The adapter keeps that MAC after camex
+  exits. Not tried yet on a real Windows host (Wine has no tap-windows6).
 
 ## 6.4.1 — 2026-12-27
 
