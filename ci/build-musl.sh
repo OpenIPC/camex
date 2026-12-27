@@ -146,4 +146,21 @@ if [ "${QEMU:-0}" = 1 ]; then
             echo "$CLIENT_BIN did not refuse --mode server" >&2; exit 1
         fi
     fi
+    # One arm binary serves ARMv5 to ARMv7 cameras (#228): both seal packets on an ARMv5 CPU
+    # without NEON (arm926, as hi3516cv100) and on ARMv6 (arm1176, as fh8852v200), where an
+    # ARMv7 instruction outside the NEON code is an Illegal instruction, and take NEON on
+    # QEMU's default CPU
+    if [ "$ARCH" = arm ]; then
+        for b in "$BIN" $CLIENT_BIN; do
+            for cpu in arm926 arm1176 default; do
+                if [ "$cpu" = default ]; then want=yes; opt=; else want=no; opt="-cpu $cpu"; fi
+                # shellcheck disable=SC2086
+                out=$("$QEMU_BIN" $opt "$b" --bench-crypto 2>&1) ||
+                    { echo "$out"; echo "${b##*/} failed on $cpu" >&2; exit 1; }
+                echo "$out" | grep -q "with NEON: $want" ||
+                    { echo "$out"; echo "${b##*/} on $cpu: NEON is not $want" >&2; exit 1; }
+                echo "${b##*/} on $cpu: $(echo "$out" | tail -1)"
+            done
+        done
+    fi
 fi

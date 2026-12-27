@@ -123,7 +123,7 @@ ifeq ($(CAMEX_NEON),1)
 ifneq ($(filter arm%,$(TARGET_MACHINE)),)
 ifeq ($(filter aarch64% arm64%,$(TARGET_MACHINE)),)
   CPPFLAGS += -DCAMEX_CHACHA_NEON
-  SRCS += chacha_neon.c
+  SRCS += chacha_neon.c chacha_neon_ok.c
   # softfp links with soft-float objects; a hard-float toolchain keeps its own
   NEON_FLOAT := $(if $(shell $(CC) -dM -E - </dev/null 2>/dev/null | grep __ARM_PCS_VFP),,-mfloat-abi=softfp)
   NEON_CFLAGS := -march=armv7-a -mfpu=neon $(NEON_FLOAT)
