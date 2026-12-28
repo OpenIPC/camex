@@ -63,6 +63,10 @@ docker run --rm --pull never -u "$(id -u):$(id -g)" -e HOME=/tmp/home \
         v=$(wine "$exe" --version 2>/dev/null) || fail "--version under Wine" 2
         echo "$v"
         echo "$v" | grep -q "[0-9]\.[0-9]*\.[0-9]" || fail "no version in: $v" 2
+        echo "$v" | tr -d "\r" | grep -qx "features: client, server, web, l2, mesh" ||
+            fail "not the full feature set: $v" 2
+        echo wine-smoke | wine "$exe" --hash-password 2>/dev/null |
+            grep -q "^web_password=argon2id\\$" || fail "--hash-password" 2
         h=$(wine "$exe" --help 2>/dev/null) || fail "--help under Wine" 2
         echo "$h" | head -5
         echo "$h" | grep -qi usage || fail "no usage in --help" 2

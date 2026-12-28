@@ -48,6 +48,7 @@
 
 #ifdef _WIN32
 #include "wintun.h"
+#include "tapwin.h"
 #include <process.h>   /* _beginthreadex */
 #if !defined(EWOULDBLOCK) && defined(WSAEWOULDBLOCK)
 #define EWOULDBLOCK WSAEWOULDBLOCK
@@ -488,7 +489,8 @@ static int set_ip_windows(const char *adapter_name,
     ret = system(cmd);
     if (ret != 0) {
         log_message(LOG_ERR,
-                    "WinTUN: netsh set address failed (%d)", ret);
+                    "netsh set address of \"%s\" failed (%d): camex runs as "
+                    "Administrator", adapter_name, ret);
         /* Continue anyway — interface may already have an address */
     }
 
@@ -500,9 +502,45 @@ static int set_ip_windows(const char *adapter_name,
     ret = system(cmd);
     if (ret != 0) {
         log_message(LOG_WARNING,
-                    "WinTUN: netsh set MTU failed (%d)", ret);
+                    "netsh set MTU of \"%s\" failed (%d)", adapter_name, ret);
     }
 
+    return 0;
+}
+#endif
+
+#ifdef _WIN32
+/* A TAP network: a tap-windows6 adapter the user installed (tapwin.h),
+ * named by --tun-dev or the first free one */
+static int tun_create_tap_windows(const char *local_ip, const char *netmask,
+                                  int mtu, const char *adapter)
+{
+    char name[256];
+    int fd;
+
+    if (local_ip == NULL || netmask == NULL || mtu <= 0) {
+        return -1;
+    }
+    fd = tapwin_open(adapter, tun_l2_mac, name, sizeof(name));
+    if (fd < 0) {
+        return -1;
+    }
+    /* 0.0.0.0: a network without addresses, the adapter keeps its own
+     * (DHCP from a bridged LAN, say); its MTU all the same */
+    if (strcmp(local_ip, "0.0.0.0") != 0) {
+        (void)set_ip_windows(name, local_ip, netmask, mtu);
+    } else {
+        char cmd[384];
+
+        snprintf(cmd, sizeof(cmd),
+                 "netsh interface ipv4 set subinterface \"%s\" mtu=%d "
+                 "store=persist >nul 2>&1", name, mtu);
+        if (system(cmd) != 0) {
+            log_message(LOG_WARNING, "netsh set MTU of \"%s\" failed", name);
+        }
+    }
+    tun_fd = (intptr_t)fd;
+    snprintf(tun_name, sizeof(tun_name), "%s", name);
     return 0;
 }
 #endif
@@ -510,10 +548,17 @@ static int set_ip_windows(const char *adapter_name,
 int tun_create_device(const char *local_ip, const char *netmask,
                       int mtu, const char *tun_dev_override)
 {
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(__APPLE__)
     if (tun_l2) {
-        log_message(LOG_ERR, "TAP networks need a Linux client");
+        log_message(LOG_ERR, "TAP networks need a Linux or Windows client");
         return -1;
+    }
+#endif
+#if defined(_WIN32)
+    if (tun_l2) {
+        tun_from_env = 0;
+        return tun_create_tap_windows(local_ip, netmask, mtu,
+                                      tun_dev_override);
     }
 #endif
     (void)local_ip;
@@ -640,6 +685,13 @@ int tun_create_device(const char *local_ip, const char *netmask,
     g_wintun_thread = thread_h;
 
     tun_fd = (intptr_t)signal_sock;
+    /* The loop reads until there is nothing left (camex.c,
+     * handle_tun_packet): a blocking socket would hold it there until the
+     * next packet */
+    if (set_fd_nonblocking((int)tun_fd) != 0) {
+        log_message(LOG_WARNING, "WinTUN: signal socket not non-blocking (%d)",
+                    WSAGetLastError());
+    }
     snprintf(tun_name, sizeof(tun_name), "wintun0");
     log_message(LOG_INFO, "TUN backend: wintun (session %p, signal fd %" PRIdPTR ")",
                 (void *)g_wintun_sess, tun_fd);
@@ -922,6 +974,11 @@ void tun_close_device(void)
     tun_from_env = 0;   /* the next run may open a different backend */
     tun_inherited = 0;
 #if defined(_WIN32)
+    if (tapwin_active()) {
+        tapwin_close();   /* it closes its socket, tun_fd */
+        tun_fd = -1;
+        return;
+    }
     /* Stop WinTUN reader thread */
     g_wintun_running = 0;
     if (g_wintun_thread != NULL) {
@@ -1182,6 +1239,9 @@ int tun_write_packet(const uint8_t *buffer, size_t len)
         }
     }
 #elif defined(_WIN32)
+    if (tapwin_active()) {
+        return tapwin_write(buffer, len);
+    }
     /* Windows WinTUN: allocate and send */
     {
         BYTE *packet;

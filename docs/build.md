@@ -34,9 +34,11 @@ make CAMEX_WEB=0                              # a server without the start page
 | `full` (the default) | 1              | 1           | 1          | 1            | servers, and anyone who wants everything: `camex-<arch>` |
 | `client`             | 0              | 0           | 1          | 1            | cameras, routers, Android: `camex-<arch>-client`         |
 
-`PROFILE=server` is the same as `full`. On Windows and macOS a profile leaves
-`CAMEX_L2` out: TAP networks and `--bridge` are Linux only; on Windows also
-`CAMEX_WEB`, which needs the control sockets.
+`PROFILE=server` is the same as `full`. On Windows `full` is full too: TAP
+networks there need a TAP-Windows adapter (tap-windows6) the user installs
+([networks.md](networks.md#tap-networks-mode--tap)), `--bridge` stays Linux
+only, and the start page has its own server only (no control sockets to ask
+the others; [nginx.md](nginx.md)). On macOS a profile leaves `CAMEX_L2` out.
 
 | Flag             | Default (`full`) | What it adds                                                                                                                     |
 |------------------|------------------|----------------------------------------------------------------------------------------------------------------------------------|

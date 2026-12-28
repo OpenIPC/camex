@@ -581,10 +581,10 @@ static size_t camex_tcp_slot_cap(void)
 {
     size_t cap = (size_t)FD_SETSIZE;
 #ifdef _WIN32
-    /* A Winsock fd_set holds FD_SETSIZE sockets (64 by default), and the
-     * read set also takes the listening socket and the tunnel's signal
-     * socket */
-    cap = (size_t)FD_SETSIZE - 2U;
+    /* A Winsock fd_set holds FD_SETSIZE sockets (128, src/Makefile), and
+     * the read set also takes the listening socket, the tunnel's signal
+     * socket and the start page's (web.h) */
+    cap = (size_t)FD_SETSIZE - 2U - (size_t)WEB_SOCKETS;
 #else
     /* Descriptors are numbered from 0: the listener, the tunnel, logs and
      * the like take some below FD_SETSIZE too */
@@ -1071,16 +1071,10 @@ int camex_init(camex_config_t *config)
     server_networks_apply();
     camex_config_watch();
     /* The start page and nginx's lookup (#203), web_listen= */
-#if defined(CAMEX_NO_WEB) || defined(_WIN32)
+#ifdef CAMEX_NO_WEB
     if (server_db.globals.web_listen[0] != '\0') {
         log_message(LOG_WARNING, "web_listen= ignored: this camex has no "
-                    "start page (%s)",
-#ifdef _WIN32
-                    "not on Windows"
-#else
-                    "built with CAMEX_WEB=0"
-#endif
-                    );
+                    "start page (built with CAMEX_WEB=0)");
     }
 #endif
     if (web_apply() != 0) {
@@ -1611,9 +1605,9 @@ void camex_run(void)
             maxfd = net_tcp_pending_fdset(&writeset, maxfd);
 #ifndef _WIN32
             maxfd = control_fdset(&readset, &writeset, maxfd);
+#endif
 #ifndef CAMEX_NO_WEB
             maxfd = web_fdset(&readset, &writeset, maxfd);
-#endif
 #endif
 
             tv.tv_sec = 1;
@@ -1652,9 +1646,9 @@ void camex_run(void)
                 }
 #ifndef _WIN32
                 control_handle(&readset, &writeset);
+#endif
 #ifndef CAMEX_NO_WEB
                 web_handle(&readset, &writeset);
-#endif
 #endif
             } else if (ready < 0 && errno != EINTR) {
                 print_errno_message(LOG_ERR, "select");

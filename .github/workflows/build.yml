@@ -528,7 +528,20 @@ jobs:
           # (stdout only: the x86_64 job has no wine32, and Wine says so on stderr)
           echo "Using Wine: $(wine --version 2>/dev/null)  WINEARCH=${WINEARCH}"
           echo "=== camex-${{ matrix.arch }}.exe --version ==="
-          wine camex-${{ matrix.arch }}.exe --version 2>&1 | grep -v "^[0-9a-f]\{4\}:err:"
+          v=$(wine camex-${{ matrix.arch }}.exe --version 2>/dev/null)
+          echo "$v"
+          # The Windows build is the full profile: start page and TAP too
+          # (Wine's console ends lines with CR LF)
+          echo "$v" | tr -d '\r' | grep -qx "features: client, server, web, l2, mesh" || {
+            echo "ERROR: not the full feature set"
+            exit 1
+          }
+          echo "=== camex-${{ matrix.arch }}.exe --hash-password ==="
+          echo wine-smoke | wine camex-${{ matrix.arch }}.exe --hash-password 2>/dev/null |
+            grep -q '^web_password=argon2id\$' || {
+            echo "ERROR: --hash-password printed no web_password= line"
+            exit 1
+          }
           echo ""
           echo "=== camex-${{ matrix.arch }}.exe --help ==="
           wine camex-${{ matrix.arch }}.exe --help 2>&1 | head -20
