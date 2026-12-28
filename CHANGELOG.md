@@ -6,6 +6,15 @@ The version lives in `CAMEX_VERSION` in `src/version.h`. From 3.0.2 on, binaries
 published only as the [`latest`](https://github.com/OpenIPC/camex/releases/tag/latest)
 release, rebuilt from every push to `master`; this file is the change history.
 
+## 6.5.1 — 2026-12-28
+
+- Windows: the sockets that hand the tunnel's packets from the reader thread to the loop (Wintun
+  and TAP-Windows) take their loopback port for themselves (`SO_EXCLUSIVEADDRUSE`), so no other
+  program can bind it with `SO_REUSEADDR` and take or put datagrams there. The Wintun one is
+  connected to itself now, as the TAP one is: before, any program on the host could send a
+  datagram to its port and the loop took it as a packet from the tunnel interface. From the
+  review of #227.
+
 ## 6.5.0 — 2026-12-28
 
 - Windows builds are full now: `camex --version` says `client, server, web, l2, mesh`, as on

@@ -274,6 +274,7 @@ static SOCKET loop_socket(void)
     int alen = sizeof(a);
     int rcvbuf = 1 << 20;
     u_long nb = 1;
+    BOOL excl = TRUE;
     SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
 
     if (s == INVALID_SOCKET) {
@@ -282,7 +283,12 @@ static SOCKET loop_socket(void)
     memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(s, (struct sockaddr *)&a, sizeof(a)) != 0 ||
+    /* Its port for itself: no other socket on the host can bind it with
+     * SO_REUSEADDR and take its datagrams (a UDP socket has no TIME_WAIT,
+     * so this costs nothing) */
+    if (setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&excl,
+                   sizeof(excl)) != 0 ||
+        bind(s, (struct sockaddr *)&a, sizeof(a)) != 0 ||
         getsockname(s, (struct sockaddr *)&a, &alen) != 0 ||
         connect(s, (struct sockaddr *)&a, alen) != 0 ||
         ioctlsocket(s, FIONBIO, &nb) != 0) {
