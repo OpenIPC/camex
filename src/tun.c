@@ -422,7 +422,6 @@ done:
 struct wintun_thread_arg {
     WINTUN_SESSION_HANDLE sess;
     SOCKET signal_sock;
-    struct sockaddr_in signal_dest;
     volatile int *running;
 };
 
@@ -435,7 +434,6 @@ static unsigned int __stdcall wintun_reader_thread(void *arg)
     int ret;
     WINTUN_SESSION_HANDLE sess = a->sess;
     SOCKET sock = a->signal_sock;
-    struct sockaddr_in dest = a->signal_dest;
     volatile int *thread_running = a->running;
 
     /* All values copied — free the malloc'd argument immediately */
@@ -462,8 +460,8 @@ static unsigned int __stdcall wintun_reader_thread(void *arg)
                 break;  /* no more packets */
             }
             /* Forward to UDP signal socket for main loop */
-            sendto(sock, (const char *)packet, (int)packet_size, 0,
-                   (const struct sockaddr *)&dest, sizeof(dest));
+            /* the socket is connected to itself: send, not sendto */
+            (void)send(sock, (const char *)packet, (int)packet_size, 0);
             pWintunReleaseReceivePacket(sess, packet);
         }
     }
@@ -570,6 +568,7 @@ int tun_create_device(const char *local_ip, const char *netmask,
     (void)tun_dev_override;
     WINTUN_ADAPTER_HANDLE adapter;
     SOCKET signal_sock;
+    BOOL excl = TRUE;   /* SO_EXCLUSIVEADDRUSE of the signal socket */
     struct sockaddr_in signal_addr;
     int socklen;
     HANDLE thread_h;
@@ -600,6 +599,7 @@ int tun_create_device(const char *local_ip, const char *netmask,
     /* Set IP address, netmask, MTU */
     if (set_ip_windows("Camex", local_ip, netmask, mtu) != 0) {
         log_message(LOG_ERR, "WinTUN: failed to configure IP/MTU");
+        pWintunDeleteAdapter(adapter, TRUE);   /* created above */
         pWintunCloseAdapter(adapter);
         g_wintun_adapter = NULL;
         wintun_unload_dll();
@@ -611,6 +611,7 @@ int tun_create_device(const char *local_ip, const char *netmask,
     if (g_wintun_sess == NULL) {
         log_message(LOG_ERR, "WinTUN: WintunStartSession failed (%lu)",
                     (unsigned long)GetLastError());
+        pWintunDeleteAdapter(adapter, TRUE);   /* created above */
         pWintunCloseAdapter(adapter);
         g_wintun_adapter = NULL;
         wintun_unload_dll();
@@ -624,6 +625,7 @@ int tun_create_device(const char *local_ip, const char *netmask,
                     (unsigned long)WSAGetLastError());
         pWintunEndSession(g_wintun_sess);
         g_wintun_sess = NULL;
+        pWintunDeleteAdapter(adapter, TRUE);   /* created above */
         pWintunCloseAdapter(adapter);
         g_wintun_adapter = NULL;
         wintun_unload_dll();
@@ -635,13 +637,20 @@ int tun_create_device(const char *local_ip, const char *netmask,
     signal_addr.sin_family = AF_INET;
     signal_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     signal_addr.sin_port = 0;
-    if (bind(signal_sock, (struct sockaddr *)&signal_addr,
+    /* Its port for itself (no SO_REUSEADDR bind of another socket takes
+     * its datagrams), and below connected to itself: only the reader
+     * thread's packets come in, not a datagram another program on this
+     * host sends to the port */
+    if (setsockopt(signal_sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+                   (const char *)&excl, sizeof(excl)) != 0 ||
+        bind(signal_sock, (struct sockaddr *)&signal_addr,
              sizeof(signal_addr)) < 0) {
         log_message(LOG_ERR, "WinTUN: signal socket bind failed (%lu)",
                     (unsigned long)WSAGetLastError());
         closesocket(signal_sock);
         pWintunEndSession(g_wintun_sess);
         g_wintun_sess = NULL;
+        pWintunDeleteAdapter(adapter, TRUE);   /* created above */
         pWintunCloseAdapter(adapter);
         g_wintun_adapter = NULL;
         wintun_unload_dll();
@@ -650,7 +659,21 @@ int tun_create_device(const char *local_ip, const char *netmask,
 
     /* Get the port we bound to */
     socklen = sizeof(signal_addr);
-    getsockname(signal_sock, (struct sockaddr *)&signal_addr, &socklen);
+    if (getsockname(signal_sock, (struct sockaddr *)&signal_addr,
+                    &socklen) != 0 ||
+        connect(signal_sock, (struct sockaddr *)&signal_addr,
+                socklen) != 0) {
+        log_message(LOG_ERR, "WinTUN: signal socket connect failed (%lu)",
+                    (unsigned long)WSAGetLastError());
+        closesocket(signal_sock);
+        pWintunEndSession(g_wintun_sess);
+        g_wintun_sess = NULL;
+        pWintunDeleteAdapter(adapter, TRUE);   /* created above */
+        pWintunCloseAdapter(adapter);
+        g_wintun_adapter = NULL;
+        wintun_unload_dll();
+        return -1;
+    }
 
     /* Start the reader thread */
     g_wintun_running = 1;
@@ -659,6 +682,7 @@ int tun_create_device(const char *local_ip, const char *netmask,
         closesocket(signal_sock);
         pWintunEndSession(g_wintun_sess);
         g_wintun_sess = NULL;
+        pWintunDeleteAdapter(adapter, TRUE);   /* created above */
         pWintunCloseAdapter(adapter);
         g_wintun_adapter = NULL;
         wintun_unload_dll();
@@ -666,7 +690,6 @@ int tun_create_device(const char *local_ip, const char *netmask,
     }
     targ->sess = g_wintun_sess;
     targ->signal_sock = signal_sock;
-    targ->signal_dest = signal_addr;
     targ->running = &g_wintun_running;
 
     thread_h = (HANDLE)_beginthreadex(NULL, 0, wintun_reader_thread,
@@ -677,6 +700,7 @@ int tun_create_device(const char *local_ip, const char *netmask,
         closesocket(signal_sock);
         pWintunEndSession(g_wintun_sess);
         g_wintun_sess = NULL;
+        pWintunDeleteAdapter(adapter, TRUE);   /* created above */
         pWintunCloseAdapter(adapter);
         g_wintun_adapter = NULL;
         wintun_unload_dll();
