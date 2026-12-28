@@ -12,8 +12,10 @@ release, rebuilt from every push to `master`; this file is the change history.
   and TAP-Windows) take their loopback port for themselves (`SO_EXCLUSIVEADDRUSE`), so no other
   program can bind it with `SO_REUSEADDR` and take or put datagrams there. The Wintun one is
   connected to itself now, as the TAP one is: before, any program on the host could send a
-  datagram to its port and the loop took it as a packet from the tunnel interface. From the
-  review of #227.
+  datagram to its port and the loop took it as a packet from the tunnel interface. If the port
+  cannot be had for itself, the start fails. A Wintun start that fails after the adapter is
+  created now deletes the adapter again, as a stop does, instead of leaving it installed. From
+  the review of #227.
 
 ## 6.5.0 — 2026-12-28
 
