@@ -993,10 +993,12 @@ static int web_listen_on(const char *spec)
         return -1;
     }
 #ifdef _WIN32
-    /* Windows' SO_REUSEADDR lets another program bind the same port and
-     * take the page's connections: this one keeps it its own */
-    (void)setsockopt((SOCKET)fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
-                     (const char *)&one, sizeof(one));
+    /* No option on Windows, as the tunnel's listener (net.c, #178): its
+     * SO_REUSEADDR lets a second socket take a port another one listens
+     * on, and SO_EXCLUSIVEADDRUSE fails a new bind while the page's
+     * closed connections are in TIME_WAIT, so a quick restart would not
+     * start. A plain bind has neither. */
+    (void)one;
 #else
     (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 #endif
@@ -1089,6 +1091,13 @@ int web_apply(void)
     }
     log_message(LOG_INFO, "Start page: http://%s/%s", g->web_listen,
                 is_loopback(ip) ? " (and /resolve for nginx)" : "");
+#ifdef _WIN32
+    if (!g->web_scope_self) {
+        log_message(LOG_INFO, "Start page: this server's clients only, as "
+                    "web_scope = self: Windows has no control sockets to ask "
+                    "other servers on this host");
+    }
+#endif
     return 0;
 }
 

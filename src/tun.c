@@ -489,7 +489,8 @@ static int set_ip_windows(const char *adapter_name,
     ret = system(cmd);
     if (ret != 0) {
         log_message(LOG_ERR,
-                    "WinTUN: netsh set address failed (%d)", ret);
+                    "netsh set address of \"%s\" failed (%d): camex runs as "
+                    "Administrator", adapter_name, ret);
         /* Continue anyway — interface may already have an address */
     }
 
@@ -501,7 +502,7 @@ static int set_ip_windows(const char *adapter_name,
     ret = system(cmd);
     if (ret != 0) {
         log_message(LOG_WARNING,
-                    "WinTUN: netsh set MTU failed (%d)", ret);
+                    "netsh set MTU of \"%s\" failed (%d)", adapter_name, ret);
     }
 
     return 0;
@@ -535,7 +536,7 @@ static int tun_create_tap_windows(const char *local_ip, const char *netmask,
                  "netsh interface ipv4 set subinterface \"%s\" mtu=%d "
                  "store=persist >nul 2>&1", name, mtu);
         if (system(cmd) != 0) {
-            log_message(LOG_WARNING, "TAP: netsh set MTU failed");
+            log_message(LOG_WARNING, "netsh set MTU of \"%s\" failed", name);
         }
     }
     tun_fd = (intptr_t)fd;
@@ -684,6 +685,13 @@ int tun_create_device(const char *local_ip, const char *netmask,
     g_wintun_thread = thread_h;
 
     tun_fd = (intptr_t)signal_sock;
+    /* The loop reads until there is nothing left (camex.c,
+     * handle_tun_packet): a blocking socket would hold it there until the
+     * next packet */
+    if (set_fd_nonblocking((int)tun_fd) != 0) {
+        log_message(LOG_WARNING, "WinTUN: signal socket not non-blocking (%d)",
+                    WSAGetLastError());
+    }
     snprintf(tun_name, sizeof(tun_name), "wintun0");
     log_message(LOG_INFO, "TUN backend: wintun (session %p, signal fd %" PRIdPTR ")",
                 (void *)g_wintun_sess, tun_fd);

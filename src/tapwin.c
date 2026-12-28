@@ -218,8 +218,21 @@ static HANDLE mac_set(const char *guid, const char *key, const char *name,
     mac_text(mac, text);
     rc = RegOpenKeyExA(HKEY_LOCAL_MACHINE, key, 0, KEY_SET_VALUE, &k);
     if (rc == ERROR_SUCCESS) {
+        char plain[13];
+
+        /* "MAC" is tap-windows6's MAC Address property (AA:BB:...);
+         * NetworkAddress (twelve hex digits) is NDIS's own override, read
+         * by NdisReadNetworkAddress: both, as the driver versions differ,
+         * and the MAC read back below says whether it took */
+        snprintf(plain, sizeof(plain), "%02X%02X%02X%02X%02X%02X", mac[0],
+                 mac[1], mac[2], mac[3], mac[4], mac[5]);
         rc = RegSetValueExA(k, "MAC", 0, REG_SZ, (const BYTE *)text,
                             (DWORD)strlen(text) + 1U);
+        if (rc == ERROR_SUCCESS) {
+            rc = RegSetValueExA(k, "NetworkAddress", 0, REG_SZ,
+                                (const BYTE *)plain,
+                                (DWORD)strlen(plain) + 1U);
+        }
         RegCloseKey(k);
     }
     if (rc != ERROR_SUCCESS) {
@@ -252,12 +265,15 @@ static HANDLE mac_set(const char *guid, const char *key, const char *name,
 
 /* A loopback UDP socket connected to itself: the reader thread sends the
  * frames on it, the loop reads them; nothing else on this host can put
- * datagrams into it */
+ * datagrams into it. Non-blocking: the loop reads until there is nothing
+ * left (camex.c, handle_tun_packet), and the reader drops a frame when
+ * the socket is full instead of waiting, so it always sees a stop. */
 static SOCKET loop_socket(void)
 {
     struct sockaddr_in a;
     int alen = sizeof(a);
     int rcvbuf = 1 << 20;
+    u_long nb = 1;
     SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
 
     if (s == INVALID_SOCKET) {
@@ -268,7 +284,8 @@ static SOCKET loop_socket(void)
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(s, (struct sockaddr *)&a, sizeof(a)) != 0 ||
         getsockname(s, (struct sockaddr *)&a, &alen) != 0 ||
-        connect(s, (struct sockaddr *)&a, alen) != 0) {
+        connect(s, (struct sockaddr *)&a, alen) != 0 ||
+        ioctlsocket(s, FIONBIO, &nb) != 0) {
         closesocket(s);
         return INVALID_SOCKET;
     }
