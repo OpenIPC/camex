@@ -151,7 +151,8 @@ curl -fL -O $URL/camex-arm
 
 ## Лицензия
 
-[MIT](LICENSE). Полный текст условий — в файле [LICENSE](LICENSE). Шрифты стартовой
+[MIT](LICENSE). Полный текст условий — в файле [LICENSE](LICENSE). Модуль ядра
+[src/camex-k.c](src/camex-k.c) (`camex.ko`) — под GPL-2.0. Шрифты стартовой
 страницы в `src/fonts/` и приложения Android в `android/app/src/main/assets/fonts/` (Brass Serif
 и Brass Mono, урезанные IBM Plex) — под SIL Open Font License,
 [src/fonts/OFL.txt](src/fonts/OFL.txt).
