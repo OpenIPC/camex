@@ -148,7 +148,8 @@ The change history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE). See [LICENSE](LICENSE) for the full terms. The start page's fonts in
+[MIT](LICENSE). See [LICENSE](LICENSE) for the full terms. The kernel module
+[src/camex-k.c](src/camex-k.c) (`camex.ko`) is under GPL-2.0. The start page's fonts in
 `src/fonts/` and the Android app's in `android/app/src/main/assets/fonts/` (Brass Serif and Brass
 Mono, cut from IBM Plex) are under the SIL Open Font License, [src/fonts/OFL.txt](src/fonts/OFL.txt).
 
